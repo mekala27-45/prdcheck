@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>prdcheck live demo</title>
+<meta name="description" content="Product requirements document reviewer in Go with readiness score, section coverage, and a fix for every finding.">
+<style>
+:root{
+  --ink:#1c1b33; --muted:#55536e; --card:#ffffff; --line:#e4e1f2;
+  --indigo:#4338ca; --violet:#7c3aed; --amber:#d97706;
+  --blocker:#b91c1c; --major:#c2410c; --minor:#a16207; --ok:#15803d;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#f4f3fb;line-height:1.55}
+.skip{position:absolute;left:-999px;top:0;background:#fff;color:var(--indigo);padding:.6rem 1rem;z-index:10;border-radius:0 0 .5rem 0}
+.skip:focus{left:0}
+a{color:var(--indigo)}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px;border-radius:.25rem}
+.hero{position:relative;overflow:hidden;color:#fff;padding:3.2rem 1.25rem 4.2rem;
+  background:linear-gradient(125deg,#1e1b4b 0%,#4338ca 45%,#7c3aed 78%,#b45309 130%)}
+.hero::before,.hero::after{content:"";position:absolute;border-radius:50%;filter:blur(50px);opacity:.45}
+.hero::before{width:340px;height:340px;background:#f59e0b;right:-90px;top:-130px}
+.hero::after{width:280px;height:280px;background:#38bdf8;left:-80px;bottom:-150px}
+.hero-inner{position:relative;max-width:64rem;margin:0 auto}
+.eyebrow{text-transform:uppercase;letter-spacing:.14em;font-size:.78rem;font-weight:700;color:#fde68a;margin:0 0 .5rem}
+h1{font-size:clamp(2.2rem,6vw,3.4rem);margin:0 0 .6rem;line-height:1.08}
+.hero p.lede{font-size:clamp(1rem,2.6vw,1.2rem);max-width:42rem;margin:0;color:#e0e7ff}
+main{max-width:64rem;margin:-2.4rem auto 3rem;padding:0 1.25rem;position:relative}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:1rem;box-shadow:0 14px 34px rgba(30,27,75,.12);padding:1.4rem;margin-bottom:1.4rem}
+.presets{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1.2rem}
+.presets button,.filters button{font:inherit;font-weight:600;cursor:pointer;border-radius:999px;
+  border:2px solid var(--indigo);background:#fff;color:var(--indigo);padding:.5rem 1.05rem;transition:background .2s,color .2s,transform .2s}
+.presets button:hover,.filters button:hover{transform:translateY(-1px)}
+.presets button[aria-pressed="true"],.filters button[aria-pressed="true"]{background:var(--indigo);color:#fff}
+.score-row{display:flex;flex-wrap:wrap;gap:1.6rem;align-items:center}
+.ring-wrap{position:relative;width:150px;height:150px;flex:0 0 auto}
+.ring-wrap svg{transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:#e7e5f5;stroke-width:13}
+.ring-fg{fill:none;stroke:url(#ringGrad);stroke-width:13;stroke-linecap:round;
+  stroke-dasharray:402;stroke-dashoffset:402;transition:stroke-dashoffset 1.1s ease}
+.ring-label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring-label strong{font-size:2.3rem;line-height:1}
+.ring-label span{color:var(--muted);font-size:.82rem}
+.verdict h2{margin:.1rem 0 .3rem;font-size:1.55rem}
+.verdict p{margin:.2rem 0;color:var(--muted);max-width:34rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.9rem;margin-top:1.3rem}
+.stat{background:#f6f5fd;border:1px solid var(--line);border-radius:.85rem;padding:.9rem 1rem}
+.stat strong{display:block;font-size:1.7rem;line-height:1.1}
+.stat span{color:var(--muted);font-size:.86rem}
+.stat.blocker strong{color:var(--blocker)} .stat.major strong{color:var(--major)}
+.stat.minor strong{color:var(--minor)} .stat.ok strong{color:var(--ok)}
+h2.section-title{margin:0 0 1rem;font-size:1.3rem}
+.coverage{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.7rem 1.6rem}
+.cov-row{display:grid;grid-template-columns:8.6rem 1fr 4.2rem;align-items:center;gap:.6rem;font-size:.92rem}
+.cov-bar{height:.62rem;background:#eceaf7;border-radius:999px;overflow:hidden}
+.cov-fill{height:100%;width:0;border-radius:999px;transition:width .9s ease;
+  background:linear-gradient(90deg,var(--indigo),var(--violet))}
+.cov-fill.missing{background:repeating-linear-gradient(45deg,#fca5a5 0 6px,#fecaca 6px 12px)}
+.cov-status{text-align:right;color:var(--muted);font-size:.85rem}
+.filters{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
+.filters button{padding:.35rem .9rem;font-size:.92rem}
+.issues{display:grid;gap:.85rem}
+.issue{border:1px solid var(--line);border-left:6px solid var(--minor);border-radius:.8rem;padding:.95rem 1.1rem;background:#fff}
+.issue.blocker{border-left-color:var(--blocker)} .issue.major{border-left-color:var(--major)}
+.issue h3{margin:0 0 .3rem;font-size:1rem}
+.issue h3 .sev{text-transform:uppercase;font-size:.72rem;letter-spacing:.08em;padding:.12rem .5rem;border-radius:999px;color:#fff;vertical-align:middle;margin-left:.4rem}
+.sev.blocker{background:var(--blocker)} .sev.major{background:var(--major)} .sev.minor{background:var(--minor)}
+.issue p{margin:.25rem 0}
+.issue .evidence{color:var(--muted);font-style:italic}
+.issue .fix{background:#f6f5fd;border-radius:.55rem;padding:.55rem .8rem}
+.empty{border:1px dashed var(--ok);color:var(--ok);border-radius:.8rem;padding:1rem;font-weight:600}
+textarea{width:100%;min-height:9rem;font:inherit;padding:.8rem;border:1px solid var(--line);border-radius:.7rem;resize:vertical}
+.primary{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:999px;color:#fff;
+  background:linear-gradient(90deg,var(--indigo),var(--violet));padding:.65rem 1.5rem;margin-top:.7rem;transition:transform .2s}
+.primary:hover{transform:translateY(-1px)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem}
+.step{background:#f6f5fd;border:1px solid var(--line);border-radius:.85rem;padding:1rem}
+.step strong{display:block;margin-bottom:.3rem}
+.step p{margin:0;color:var(--muted)}
+footer{max-width:64rem;margin:0 auto 2.5rem;padding:0 1.25rem;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none !important;animation:none !important}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to demo</a>
+<header class="hero">
+  <div class="hero-inner">
+    <p class="eyebrow">Product management and analytics</p>
+    <h1>prdcheck</h1>
+    <p class="lede">A product requirements document reviewer in Go. It scores readiness, maps section coverage, and pairs every finding with evidence and a concrete fix, before the build starts.</p>
+  </div>
+</header>
+<main id="main">
+  <section class="panel" aria-labelledby="demo-title">
+    <h2 class="section-title" id="demo-title">Review a sample PRD</h2>
+    <div class="presets" role="group" aria-label="Sample documents">
+      <button type="button" data-preset="strong" aria-pressed="true">Saved Search Alerts</button>
+      <button type="button" data-preset="medium" aria-pressed="false">Team Inbox Routing</button>
+      <button type="button" data-preset="weak" aria-pressed="false">Search Improvements</button>
+    </div>
+    <div class="score-row">
+      <div class="ring-wrap" role="img" aria-label="Readiness score ring">
+        <svg width="150" height="150" viewBox="0 0 150 150" aria-hidden="true">
+          <defs>
+            <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#4338ca"></stop>
+              <stop offset="0.6" stop-color="#7c3aed"></stop>
+              <stop offset="1" stop-color="#d97706"></stop>
+            </linearGradient>
+          </defs>
+          <circle class="ring-bg" cx="75" cy="75" r="64"></circle>
+          <circle class="ring-fg" id="ring" cx="75" cy="75" r="64"></circle>
+        </svg>
+        <div class="ring-label"><strong id="score">100</strong><span>of 100</span></div>
+      </div>
+      <div class="verdict" aria-live="polite">
+        <h2 id="verdict">Ready, grade A</h2>
+        <p id="verdict-note">Every required section is present, metrics carry a baseline and target, and acceptance criteria are testable.</p>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat blocker"><strong id="stat-blockers">0</strong><span>blockers</span></div>
+      <div class="stat major"><strong id="stat-majors">0</strong><span>major issues</span></div>
+      <div class="stat minor"><strong id="stat-minors">0</strong><span>minor issues</span></div>
+      <div class="stat ok"><strong id="stat-sections">11 of 11</strong><span>sections present</span></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="coverage-title">
+    <h2 class="section-title" id="coverage-title">Section coverage</h2>
+    <div class="coverage" id="coverage"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="issues-title">
+    <h2 class="section-title" id="issues-title">Issues and fixes</h2>
+    <div class="filters" role="group" aria-label="Filter issues by severity">
+      <button type="button" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="blocker" aria-pressed="false">Blockers</button>
+      <button type="button" data-filter="major" aria-pressed="false">Majors</button>
+      <button type="button" data-filter="minor" aria-pressed="false">Minors</button>
+    </div>
+    <div class="issues" id="issues" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="paste-title">
+    <h2 class="section-title" id="paste-title">Quick check your own draft</h2>
+    <p>Paste Markdown below. This page runs a light version of the checks in your browser: section headings, placeholders, vague wording, and measurable metrics.</p>
+    <label for="paste">PRD Markdown</label>
+    <textarea id="paste" placeholder="# My feature&#10;&#10;## Goals&#10;..."></textarea>
+    <button class="primary" type="button" id="paste-run">Run quick check</button>
+    <div class="issues" id="paste-results" aria-live="polite" style="margin-top:1rem"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="how-title">
+    <h2 class="section-title" id="how-title">How it works</h2>
+    <div class="steps">
+      <div class="step"><strong>1. Classify sections</strong><p>Headings map to goals, users, scope, metrics, acceptance criteria, edge cases, dependencies, risks, privacy, rollout, and out of scope, aliases included.</p></div>
+      <div class="step"><strong>2. Run the rules</strong><p>Measurable goals, baseline and target metrics, Given When Then criteria, vague wording, placeholders, privacy completeness, and rollback readiness.</p></div>
+      <div class="step"><strong>3. Score readiness</strong><p>Blockers deduct 12, majors 6, minors 2, capped per rule. One blocker caps the verdict, so an open decision cannot hide in a high average.</p></div>
+      <div class="step"><strong>4. Fix with evidence</strong><p>Every issue quotes the line that triggered it and states the replacement to write, ready to paste into the document.</p></div>
+    </div>
+  </section>
+</main>
+<footer>
+  <p>prdcheck is written in Go with the standard library only. Source and full rule list:
+  <a href="https://github.com/mekala27-45/prdcheck">github.com/mekala27-45/prdcheck</a></p>
+</footer>
+<script>
+"use strict";
+var SECTIONS = ["goals","users","scope","metrics","acceptance criteria","edge cases",
+  "dependencies","risks","privacy","rollout","out of scope"];
+var PRESETS = {
+  strong: {score:100, grade:"A", verdict:"Ready", blockers:0, majors:0, minors:0,
+    note:"Every required section is present, metrics carry a baseline and target, and acceptance criteria are testable.",
+    missing:[], issues:[]},
+  medium: {score:72, grade:"C", verdict:"Ready with fixes", blockers:0, majors:4, minors:2,
+    note:"The core spec is sound, but privacy is missing, rollout has no rollback path, and two criteria cannot be tested as written.",
+    missing:["privacy"],
+    issues:[
+      {sev:"major", rule:"missing-section", msg:"No privacy section. Reviewers and engineers have to guess this part.",
+       fix:"Add a Privacy section covering what personal data is collected, consent, retention period, and deletion path."},
+      {sev:"major", rule:"untestable-criterion", msg:"Criterion uses untestable wording (seamless) with no threshold to assert.",
+       evidence:"Routing should be seamless for agents.",
+       fix:"Replace the adjective with a measurable threshold, for example a latency budget or an exact message."},
+      {sev:"major", rule:"untestable-criterion", msg:"Criterion uses untestable wording (easily) with no threshold to assert.",
+       evidence:"Leads can easily override an assignment.",
+       fix:"State the override flow as Given When Then with the observable result."},
+      {sev:"major", rule:"rollout-no-rollback", msg:"No rollback path. A bad launch becomes a forward fix under pressure.",
+       fix:"Name the rollback trigger, the mechanism (flag, revert, kill switch), and who can pull it."},
+      {sev:"minor", rule:"metrics-no-timeframe", msg:"No measurement window, so the metric can be declared met whenever it happens to peak.",
+       fix:"State the window, for example measured over the 28 days after full rollout."},
+      {sev:"minor", rule:"edge-coverage", msg:"Edge cases cover 3 of 8 standard failure shapes. Missing: offline or network loss, permission denied, limits and maximums, invalid input, timeout and slowness.",
+       fix:"Add a bullet for each missing shape stating the user visible behaviour."}
+    ]},
+  weak: {score:0, grade:"F", verdict:"Not ready", blockers:2, majors:13, minors:11,
+    note:"Six sections are missing, metrics have no target, and every acceptance criterion is untestable as written.",
+    missing:["edge cases","dependencies","risks","privacy","rollout","out of scope"],
+    issues:[
+      {sev:"blocker", rule:"placeholder", msg:"Placeholder text left in the document. The decision behind it is still open.",
+       evidence:"Launch date is TBD.",
+       fix:"Replace the placeholder with the decision, or move it to Risks as an open question with an owner and a date."},
+      {sev:"blocker", rule:"metrics-no-target", msg:"Metrics carry no numeric target, so the launch review has nothing to compare against.",
+       evidence:"Engagement and satisfaction should increase significantly after launch.",
+       fix:"Give each metric a numeric target, for example from 40 percent to 55 percent."},
+      {sev:"major", rule:"missing-section", msg:"No edge cases section. Reviewers and engineers have to guess this part.",
+       fix:"Add an Edge cases section covering empty state, errors, offline behaviour, permissions, duplicates, and limits."},
+      {sev:"major", rule:"users-generic", msg:"The audience is everyone, which means scope and priority calls have no tie breaker.",
+       evidence:"Everyone who uses the site will benefit.",
+       fix:"Name the primary persona, their job to be done, and who is explicitly not served in this release."},
+      {sev:"major", rule:"goals-no-measure", msg:"Goals name no number, percentage, or date, so success cannot be judged after launch.",
+       fix:"Attach a measurable outcome to each goal, for example a rate, a count, or a deadline."},
+      {sev:"major", rule:"acceptance-not-gwt", msg:"Only 0 of 3 criteria use Given When Then form. The rest need interpretation before they can be tested.",
+       fix:"Rewrite each criterion as Given a starting state, When an action happens, Then an observable result."},
+      {sev:"major", rule:"untestable-criterion", msg:"Criterion uses untestable wording (fast) with no threshold to assert.",
+       evidence:"Search is fast and results are relevant.",
+       fix:"Replace the adjective with a measurable threshold, for example a latency budget or an error rate."},
+      {sev:"minor", rule:"vague-language", msg:"Vague wording (fast, many, seamless, soon) reads as a commitment but cannot be verified.",
+       evidence:"This project will make search fast and seamless for many users soon.",
+       fix:"Replace each vague term with a number, a named owner, or a date."},
+      {sev:"minor", rule:"no-owner", msg:"No document owner is named, so open questions have no home.",
+       fix:"Add an owner line at the top with the accountable product manager."}
+    ]}
+};
+var current = "strong", filter = "all";
+function el(tag, cls, text){var n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;}
+function renderIssues(box, issues){
+  box.textContent = "";
+  var shown = issues.filter(function(i){return filter==="all" || i.sev===filter;});
+  if(shown.length===0){
+    box.appendChild(el("div","empty", issues.length===0 ?
+      "No issues found. The document is ready to build from." :
+      "No issues at this severity."));
+    return;
+  }
+  shown.forEach(function(i){
+    var card = el("article","issue "+i.sev);
+    var h = el("h3",null,i.rule);
+    h.appendChild(el("span","sev "+i.sev,i.sev));
+    card.appendChild(h);
+    card.appendChild(el("p",null,i.msg));
+    if(i.evidence) card.appendChild(el("p","evidence","Evidence: "+i.evidence));
+    card.appendChild(el("p","fix","Fix: "+i.fix));
+    box.appendChild(card);
+  });
+}
+function render(){
+  var p = PRESETS[current];
+  document.getElementById("score").textContent = p.score;
+  document.getElementById("ring").style.strokeDashoffset = String(402 - 402 * p.score / 100);
+  document.getElementById("verdict").textContent = p.verdict + ", grade " + p.grade;
+  document.getElementById("verdict-note").textContent = p.note;
+  document.getElementById("stat-blockers").textContent = p.blockers;
+  document.getElementById("stat-majors").textContent = p.majors;
+  document.getElementById("stat-minors").textContent = p.minors;
+  document.getElementById("stat-sections").textContent =
+    (SECTIONS.length - p.missing.length) + " of " + SECTIONS.length;
+  var cov = document.getElementById("coverage");
+  cov.textContent = "";
+  SECTIONS.forEach(function(kind){
+    var missing = p.missing.indexOf(kind) >= 0;
+    var row = el("div","cov-row");
+    row.appendChild(el("span",null,kind));
+    var bar = el("div","cov-bar");
+    var fill = el("div","cov-fill"+(missing?" missing":""));
+    bar.appendChild(fill);
+    row.appendChild(bar);
+    row.appendChild(el("span","cov-status",missing?"missing":"present"));
+    cov.appendChild(row);
+    requestAnimationFrame(function(){ fill.style.width = missing ? "12%" : "100%"; });
+  });
+  renderIssues(document.getElementById("issues"), p.issues);
+}
+document.querySelectorAll("[data-preset]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    current = btn.getAttribute("data-preset");
+    document.querySelectorAll("[data-preset]").forEach(function(b){
+      b.setAttribute("aria-pressed", String(b===btn));
+    });
+    render();
+  });
+});
+document.querySelectorAll("[data-filter]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    filter = btn.getAttribute("data-filter");
+    document.querySelectorAll("[data-filter]").forEach(function(b){
+      b.setAttribute("aria-pressed", String(b===btn));
+    });
+    renderIssues(document.getElementById("issues"), PRESETS[current].issues);
+  });
+});
+var KIND_WORDS = {goals:["goal","objective","outcome"],users:["user","persona","audience"],
+  scope:["scope","requirement","feature"],metrics:["metric","kpi","measurement"],
+  "acceptance criteria":["acceptance","definition of done"],"edge cases":["edge case","failure mode"],
+  dependencies:["dependenc","integration"],risks:["risk","open question"],
+  privacy:["privacy","security","compliance"],rollout:["rollout","launch","release plan"],
+  "out of scope":["out of scope","non-goal","non goal"]};
+var VAGUE = ["soon","asap","quickly","fast","easy","seamless","intuitive","robust","scalable",
+  "appropriate","various","several","many","significantly","as needed","eventually","probably","maybe"];
+document.getElementById("paste-run").addEventListener("click",function(){
+  var text = document.getElementById("paste").value;
+  var box = document.getElementById("paste-results");
+  var issues = [];
+  if(text.trim().length < 40){
+    issues.push({sev:"blocker",rule:"too-short",msg:"The draft is under 40 words, below the review floor.",
+      fix:"Paste the full document with section headings."});
+    renderIssues(box, issues); return;
+  }
+  var headings = (text.match(/^#{1,6}\s+.*$/gm) || []).join("\n").toLowerCase();
+  SECTIONS.forEach(function(kind){
+    var found = KIND_WORDS[kind].some(function(w){return headings.indexOf(w) >= 0;});
+    if(!found) issues.push({sev:(kind==="goals"||kind==="users"||kind==="scope"||kind==="metrics"||kind==="acceptance criteria")?"blocker":"major",
+      rule:"missing-section",msg:"No "+kind+" section heading found.",
+      fix:"Add a "+kind+" section, or rename the existing heading so it is recognised."});
+  });
+  if(/\b(TBD|TODO|FIXME|lorem ipsum)\b/i.test(text))
+    issues.push({sev:"blocker",rule:"placeholder",msg:"Placeholder text left in the document.",
+      fix:"Replace it with the decision, or move it to Risks with an owner and a date."});
+  var lower = " " + text.toLowerCase() + " ";
+  var vagueFound = VAGUE.filter(function(w){return lower.indexOf(" "+w+" ")>=0 || lower.indexOf(" "+w+",")>=0 || lower.indexOf(" "+w+".")>=0;});
+  if(vagueFound.length)
+    issues.push({sev:"minor",rule:"vague-language",
+      msg:"Vague wording found: "+vagueFound.join(", ")+".",
+      fix:"Replace each term with a number, a named owner, or a date."});
+  if(!/\d/.test(text))
+    issues.push({sev:"major",rule:"no-numbers",msg:"The document contains no numbers, so goals and metrics cannot be measured.",
+      fix:"Add a baseline, a numeric target, and a measurement window."});
+  if(issues.length===0)
+    issues.push({sev:"minor",rule:"quick-check-clean",
+      msg:"Headings, placeholders, vague wording, and numbers all pass the quick check.",
+      fix:"Run the full review from the command line for criterion and rollout checks."});
+  renderIssues(box, issues);
+});
+render();
+</script>
+</body>
+</html>
